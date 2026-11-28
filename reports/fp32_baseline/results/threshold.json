@@ -1,0 +1,16 @@
+{
+  "acer": 0.003703703703703704,
+  "apcer": 0.003703703703703704,
+  "apcer_errors": 2,
+  "bpcer": 0.003703703703703704,
+  "bpcer_errors": 1,
+  "checkpoint_sha256": "a2eb261124f18d42fda81a9d061dc6ef02ffabed19cce17d9b8f625b949c91b1",
+  "decision": "score >= threshold -> bona fide",
+  "dev_video_scores_sha256": "5829e1f55ad347bb73c610904013d9fcb81d5b8776174c1a735a0508157e5d33",
+  "dry_run": false,
+  "n_attacks": 540,
+  "n_bona_fide": 270,
+  "rule": "min |APCER-BPCER|; tie -> min ACER; tie -> higher threshold",
+  "split": "dev",
+  "threshold": 0.7317014196036492
+}

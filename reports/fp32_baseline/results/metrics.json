@@ -1,0 +1,134 @@
+{
+  "checkpoint_sha256": "a2eb261124f18d42fda81a9d061dc6ef02ffabed19cce17d9b8f625b949c91b1",
+  "dev": {
+    "acer": 0.003703703703703704,
+    "acer_max_pai": 0.005555555555555556,
+    "apcer_max_pai": {
+      "errors": 2,
+      "percent": 0.7407407407407408,
+      "rate": 0.007407407407407408,
+      "text": "2/270 = 0.74%",
+      "total": 270
+    },
+    "apcer_pooled": {
+      "errors": 2,
+      "percent": 0.3703703703703704,
+      "rate": 0.003703703703703704,
+      "text": "2/540 = 0.37%",
+      "total": 540
+    },
+    "auroc": 0.9997668038408779,
+    "bpcer": {
+      "errors": 1,
+      "percent": 0.3703703703703704,
+      "rate": 0.003703703703703704,
+      "text": "1/270 = 0.37%",
+      "total": 270
+    },
+    "confusion": {
+      "bona_fide_accepted": 269,
+      "bona_fide_rejected": 1,
+      "print_accepted": 2,
+      "print_rejected": 268,
+      "replay_accepted": 0,
+      "replay_rejected": 270
+    },
+    "eer": {
+      "apcer_at_eer": 0.003703703703703704,
+      "bpcer_at_eer": 0.003703703703703704,
+      "note": "EER computed on this split's own scores (descriptive; not used for any decision)",
+      "threshold_on_this_set": 0.7317014196036492,
+      "value": 0.003703703703703704
+    },
+    "n_videos": 810,
+    "print_apcer": {
+      "errors": 2,
+      "percent": 0.7407407407407408,
+      "rate": 0.007407407407407408,
+      "text": "2/270 = 0.74%",
+      "total": 270
+    },
+    "replay_apcer": {
+      "errors": 0,
+      "percent": 0.0,
+      "rate": 0.0,
+      "text": "0/270 = 0.00%",
+      "total": 270
+    },
+    "threshold": 0.7317014196036492
+  },
+  "dry_run": false,
+  "test": {
+    "acer": 0.03125,
+    "acer_max_pai": 0.04722222222222222,
+    "apcer_max_pai": {
+      "errors": 25,
+      "percent": 6.944444444444445,
+      "rate": 0.06944444444444445,
+      "text": "25/360 = 6.94%",
+      "total": 360
+    },
+    "apcer_pooled": {
+      "errors": 27,
+      "percent": 3.75,
+      "rate": 0.0375,
+      "text": "27/720 = 3.75%",
+      "total": 720
+    },
+    "auroc": 0.9962808641975308,
+    "bpcer": {
+      "errors": 9,
+      "percent": 2.5,
+      "rate": 0.025,
+      "text": "9/360 = 2.50%",
+      "total": 360
+    },
+    "confusion": {
+      "bona_fide_accepted": 351,
+      "bona_fide_rejected": 9,
+      "print_accepted": 2,
+      "print_rejected": 358,
+      "replay_accepted": 25,
+      "replay_rejected": 335
+    },
+    "eer": {
+      "apcer_at_eer": 0.027777777777777776,
+      "bpcer_at_eer": 0.027777777777777776,
+      "note": "EER computed on this split's own scores (descriptive; not used for any decision)",
+      "threshold_on_this_set": 0.7744321326052936,
+      "value": 0.027777777777777776
+    },
+    "n_videos": 1080,
+    "print_apcer": {
+      "errors": 2,
+      "percent": 0.5555555555555556,
+      "rate": 0.005555555555555556,
+      "text": "2/360 = 0.56%",
+      "total": 360
+    },
+    "replay_apcer": {
+      "errors": 25,
+      "percent": 6.944444444444445,
+      "rate": 0.06944444444444445,
+      "text": "25/360 = 6.94%",
+      "total": 360
+    },
+    "threshold": 0.7317014196036492
+  },
+  "threshold": {
+    "acer": 0.003703703703703704,
+    "apcer": 0.003703703703703704,
+    "apcer_errors": 2,
+    "bpcer": 0.003703703703703704,
+    "bpcer_errors": 1,
+    "checkpoint_sha256": "a2eb261124f18d42fda81a9d061dc6ef02ffabed19cce17d9b8f625b949c91b1",
+    "decision": "score >= threshold -> bona fide",
+    "dev_video_scores_sha256": "5829e1f55ad347bb73c610904013d9fcb81d5b8776174c1a735a0508157e5d33",
+    "dry_run": false,
+    "n_attacks": 540,
+    "n_bona_fide": 270,
+    "rule": "min |APCER-BPCER|; tie -> min ACER; tie -> higher threshold",
+    "split": "dev",
+    "threshold": 0.7317014196036492
+  }
+}

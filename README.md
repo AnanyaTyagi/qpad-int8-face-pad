@@ -2,8 +2,9 @@
 
 > **Repository scope.** Notebooks 00–05 are the Checkpoint 1 stage (archive inventory, dataset audit,
 > preprocessing, EDA, FP32 DeepPixBiS training, threshold selection and FP32 evaluation; git tag `checkpoint1`).
-> Notebooks 06–07 are the INT8 pilot (export validation and a six-engine calibration pilot); 07b–07c are the pilot diagnostics. The full INT8
-> experiment, statistics and latency stages (08–10) will be added for the final submission.
+> Notebooks 06–07 are the INT8 pilot (export validation and a six-engine calibration pilot); 07b–07c are the pilot diagnostics.
+> Notebooks 08–08b are the one-factor INT8 calibration ablation (24 engines), the main experiment of Checkpoint 2
+> (git tag `checkpoint2`). Latency (10) will be added for the final submission.
 
 CS 228 Biometric Security with AI · San José State University · Prof. Amith Kamath Belman
 Team: Ananya Tyagi, Vindhya Channarayapatna Ravishankar
@@ -31,6 +32,14 @@ than the INT8 model calibrated on the natural mixture.
 | Pilot diagnostics (07b, 07c) | **Measured** (Colab A100, 2026-10-30). Executed notebooks and control metrics in [`reports/int8_pilot/`](reports/int8_pilot/). 63 of 68 compute layers run in INT8; the spread between engines comes mainly from the per-engine dev-EER threshold. |
 | INT8 ablation (08, 08b) | **Measured** (Colab L4, 2026-11-12). 24 engines; executed notebooks and results in [`reports/int8_ablation/`](reports/int8_ablation/). At the fixed FP32 threshold no setting separates from natural over 3 seeds; the attack-free degradation appears only under the per-engine dev-EER threshold. |
 | Statistics and latency | Not yet in this repository. |
+
+**Checkpoint 2 report:** [`reports/checkpoint2/checkpoint2.pdf`](reports/checkpoint2/checkpoint2.pdf)
+(LaTeX source `checkpoint2.tex`, an incremental update of Checkpoint 1). Its INT8 numbers, tables and figures are
+regenerated from committed per-video scores, without GPU or data, by
+`python scripts/build_checkpoint2_assets.py` (writes `reports/checkpoint2/tables/cp2_values.tex`,
+`int8_results.tex`, `figures/det_fp32_int8.pdf`, `figures/ablation_replay.pdf`).
+Inputs: `reports/fp32_baseline/results/` (FP32 video scores, notebook 05), `reports/int8_ablation/results/`
+(notebooks 08/08b) and `reports/int8_pilot/results/` (notebooks 07–07c).
 
 **Checkpoint 1 report:** [`reports/checkpoint1/checkpoint1.pdf`](reports/checkpoint1/checkpoint1.pdf)
 (LaTeX source `checkpoint1.tex`; every number comes from `reports/checkpoint1/tables/generated_values.tex`,
@@ -147,8 +156,11 @@ qpad/
 │   ├── checkpointing.py    resumable record store, verified copies
 │   └── nbutils.py          progress bars, pre-flight summaries
 ├── tests/              unit tests + synthetic OULU-like dataset + notebook dry-run execution
-├── scripts/            build_notebooks.py, build_report_assets.py, run_checks.sh
+├── scripts/            build_notebooks.py, build_report_assets.py, build_checkpoint2_assets.py, run_checks.sh
 ├── reports/checkpoint1/  IEEE report (PDF + LaTeX source), generated tables/figures
+├── reports/checkpoint2/  Checkpoint 2 report (PDF + LaTeX source), generated tables/figures
+├── reports/fp32_baseline/results/  FP32 per-video dev/test scores and frozen threshold (IDs and scores only)
+├── reports/int8_pilot/, reports/int8_ablation/  executed notebooks and per-engine results (no images, no engines)
 ├── requirements.txt (= requirements-colab.txt), requirements-dev.txt, .gitignore, pytest.ini
 ```
 
@@ -210,7 +222,11 @@ minimise |APCER − BPCER| → lowest ACER → highest threshold, compared with 
 
 * Seeds: `RANDOM_SEED = 42` (notebooks) and `seed: 42` in `configs/training.yaml` (training, data-loader
   shuffling, augmentation). Frame selection and the threshold rule are deterministic. Deterministic cuDNN by default.
-* The Checkpoint 1 numbers correspond to the git tag `checkpoint1` of this repository.
+* The Checkpoint 1 numbers correspond to the git tag `checkpoint1` of this repository; the Checkpoint 2 numbers
+  to the tag `checkpoint2`.
+* INT8 calibration seeds 1, 2, 3 (`ablation.seeds` in `configs/int8_experiments.yaml`); the calibration manifest
+  (`reports/int8_ablation/results/calibration_manifest.csv`) lists every video and frame used. All 24 ablation
+  engines were built with TensorRT 10.16.1.11 on one NVIDIA L4; engines are compared only within one GPU type.
 * Every stage writes a `*_metadata.json` (git commit + dirty flag, configs, seeds, input file SHA-256s,
   package versions, GPU/driver). The frozen checkpoint's hash is checked by every later stage.
 * The threshold is frozen before the test split is scored: `test_evaluation_lock.json` stores its hash and any

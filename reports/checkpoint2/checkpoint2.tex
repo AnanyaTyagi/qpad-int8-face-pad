@@ -1,0 +1,403 @@
+% QPAD — CS 228 Checkpoint 2 report (IEEE conference, double column); incremental update of checkpoint1.tex.
+% Compile on Overleaf (pdfLaTeX + BibTeX). Numbers come from generated files only:
+%   tables/generated_values.tex   FP32 baseline (scripts/build_report_assets.py, Checkpoint 1)
+%   tables/cp2_values.tex, tables/int8_results.tex, figures/{det_fp32_int8,ablation_replay}.pdf
+%                                 INT8 ablation (scripts/build_checkpoint2_assets.py, from reports/*/results)
+% Changes in scope since Checkpoint 1 are marked with \scope{...} (blue).
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{balance}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+
+\newcommand{\scope}[1]{\textcolor{blue}{#1}}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.6}\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}\setcounter{topnumber}{3}\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}\setcounter{dbltopnumber}{2}\renewcommand{\dbltopfraction}{0.9}
+\newcommand{\todo}[1]{\textbf{\textcolor{red}{[#1]}}}
+\newcommand{\qpadfig}[3]{%
+  \begin{figure}[!tb]\centering
+  \IfFileExists{figures/#1.pdf}{\includegraphics[width=\columnwidth]{figures/#1.pdf}}%
+  {\fbox{\parbox{0.9\columnwidth}{\centering\vspace{1.2cm}\todo{INSERT FIGURE figures/#1.pdf}\vspace{1.2cm}}}}
+  \caption{#2}\label{#3}\end{figure}}
+\newcommand{\qpadtable}[1]{\IfFileExists{tables/#1.tex}{\input{tables/#1.tex}}{\todo{INSERT tables/#1.tex}}}
+
+\input{tables/generated_values.tex}
+\input{tables/cp2_values.tex}
+
+\begin{document}
+
+\title{QPAD: Calibration-Set Composition Bias in INT8\\ Face Presentation Attack Detection}
+
+\author{\IEEEauthorblockN{Ananya Tyagi \quad Vindhya Channarayapatna Ravishankar}
+\IEEEauthorblockA{CS 228 Biometric Security with AI, San Jos\'e State University\\
+\textit{Nature of project:} Test. We vary the composition and size of the INT8 calibration set of a frozen\\
+face PAD model and measure the change in attack-specific error rates.}}
+
+\maketitle
+
+\begin{abstract}
+We study whether the post-training INT8 calibration set of a face presentation attack detector (DeepPixBiS)
+changes how often it accepts print or replay attacks on OULU-NPU Protocol~II. One FP32 model is trained and
+frozen; \QPADNumEngines{} TensorRT INT8 engines differ only in their calibration set, varying the attack share
+(67\% to 0\%) and the number of images (600 to 20), each with \QPADNumSeeds{} seeds. At the FP32 threshold, no
+setting moves test print APCER (\QPADAPrint), replay APCER (\QPADAReplay) or BPCER (\QPADABPCER) outside the
+seed range of the natural calibration set, and the detection-error-tradeoff curves of FP32 and INT8 overlap.
+\scope{An apparent degradation after attack-free calibration (replay APCER \QPADBzeroReplay{} versus
+\QPADBnatReplay) appears only when each engine sets its own development-EER threshold, which then falls to
+\QPADBzeroThr; it is a threshold effect, not a change in the scores.} Code, results and the scripts behind every
+number: \url{https://github.com/AnanyaTyagi/qpad-int8-face-pad} (tag \texttt{checkpoint2}).
+\end{abstract}
+
+% =====================================================================================================
+\section{Problem Statement and Motivation}
+A face presentation attack detection (PAD) system decides whether a camera sees a live person
+(\emph{bona fide}) or a presentation attack instrument (PAI) such as a printed photograph or a video replayed on a
+screen. A missed attack is a security failure: an impostor holding a photo or a phone is accepted as the
+enrolled user. Errors are therefore reported separately as APCER (attacks accepted) and BPCER (bona fide
+presentations rejected) following ISO/IEC 30107-3~\cite{iso30107-3}.
+
+Deployed PAD models are often quantized to INT8 for speed~\cite{jacob2018quantization,migacz2017int8}.
+Post-training INT8 quantization keeps the trained weights but selects per-tensor value ranges from a small
+\emph{calibration set}. If that set over- or under-represents an attack type, the chosen ranges might clip
+exactly the activations that distinguish that attack, raising its APCER even though no weight changes.
+
+\textbf{Research question.} Does the composition or the size of the INT8 calibration set cause attack-specific
+degradation in print or replay APCER, relative to an INT8 engine calibrated on the natural class mixture?
+\scope{Because the pilot showed that the decision threshold itself moves between engines, every engine is
+evaluated under three threshold rules (Section~\ref{sec:method}).} A meaningful effect was pre-registered as an
+attack-specific APCER increase of 5 percentage points; a null result is an acceptable, informative outcome.
+
+% =====================================================================================================
+\section{Related Work}\label{sec:related}
+Table~\ref{tab:related} compares six peer-reviewed papers with our study.
+
+\textbf{Face PAD on OULU-NPU.} Boulkenafet et al.~\cite{boulkenafet2017oulu} introduced OULU-NPU and its four
+protocols; Protocol~II, which we use, tests on a printer and a display unseen in training. George and
+Marcel~\cite{george2019deep} proposed DeepPixBiS, a truncated DenseNet-161 with pixel-wise and binary
+supervision, and report APCER 11.39\%, BPCER 0.56\% and ACER 5.97\% on Protocol~II. Liu et
+al.~\cite{liu2018learning} replace binary supervision with auxiliary depth-map and rPPG supervision in a CNN-RNN
+and report APCER, BPCER and ACER of 2.7\% on Protocol~II. Yu et al.~\cite{yu2020searching} introduce central
+difference convolution and a searched backbone (CDCN), reporting APCER 1.5\%, BPCER 1.4\% and ACER 1.5\% on
+Protocol~II. All three train a model to be more accurate; none studies what happens to a trained PAD model when
+it is quantized, and all evaluate FP32 models only. We take DeepPixBiS, the simplest of them, as a fixed model
+and ask a deployment question instead of proposing a new architecture.
+
+\textbf{INT8 quantization and calibration data.} Jacob et al.~\cite{jacob2018quantization} define the
+integer-only affine quantization used on mobile hardware; with quantization-aware training, integer ResNet-50
+reaches 74.9\% ImageNet top-1 against 76.4\% in floating point. Nagel et al.~\cite{nagel2019data} quantize
+\emph{without any data}: weight equalization and bias correction bring MobileNetV2 to 71.2\% INT8 top-1 against
+71.7\% FP32, while naive per-layer INT8 collapses to 0.1\%. Cai et al.~\cite{cai2020zeroq} (ZeroQ) calibrate on
+synthetic ``distilled'' images that match batch-normalization statistics and keep ResNet-50 at 77.67\% at 8 bits
+against 77.72\% FP32. These works measure average accuracy on generic classification and show that the content
+of calibration data matters little for 8-bit models. They do not report per-class or per-attack error rates,
+and none considers a security task where one class (attacks) can be missing from the calibration set. Our study
+differs in task (PAD), metric (attack-specific APCER and BPCER at a fixed operating point), and design: we hold
+the model, method (TensorRT entropy calibration~\cite{migacz2017int8}) and hardware fixed and vary only the
+calibration set, with several seeds to separate a real effect from sampling noise.
+
+\begin{table*}[!t]\centering\caption{Related work and this study. Results are as reported by each paper
+(Protocol~II for PAD papers).}\label{tab:related}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{tabular}{L{2.6cm}L{2.3cm}L{2.6cm}L{3.2cm}L{2.4cm}L{3.4cm}}\toprule
+Paper & Task & Data / protocol & Model & Metric & Main result\\\midrule
+Boulkenafet et al.~\cite{boulkenafet2017oulu} & PAD dataset & OULU-NPU, 4 protocols & texture baselines & APCER, BPCER, ACER & mobile PAD benchmark with unseen-device and unseen-PAI protocols\\
+George \& Marcel~\cite{george2019deep} & PAD model & OULU-NPU P1--P4, Replay-Mobile & DenseNet-161 (8 blocks), pixel + binary BCE & APCER, BPCER, ACER & P2: 11.39 / 0.56 / 5.97\%\\
+Liu et al.~\cite{liu2018learning} & PAD model & OULU-NPU, SiW & CNN-RNN, depth + rPPG supervision & APCER, BPCER, ACER & P2: 2.7 / 2.7 / 2.7\%\\
+Yu et al.~\cite{yu2020searching} & PAD model & OULU-NPU, SiW, CASIA-MFSD, Replay-Attack & CDCN, depth supervision & APCER, BPCER, ACER & P2: 1.5 / 1.4 / 1.5\%\\
+Jacob et al.~\cite{jacob2018quantization} & INT8 quantization & ImageNet, COCO & ResNet, MobileNet, quantization-aware training & top-1, latency & ResNet-50: 76.4 $\to$ 74.9\% top-1\\
+Nagel et al.~\cite{nagel2019data} & data-free INT8 & ImageNet, VOC & MobileNetV1/V2, ResNet-18 & top-1, mIoU, mAP & MobileNetV2: 71.7 $\to$ 71.2\% (naive: 0.1\%)\\
+Cai et al.~\cite{cai2020zeroq} & zero-shot calibration & ImageNet, COCO & ResNet, MobileNetV2, ShuffleNet & top-1, mAP & ResNet-50 W8A8: 77.72 $\to$ 77.67\%\\\midrule
+\textbf{This study} & calibration-set bias in INT8 PAD & OULU-NPU P2 (train / dev / test subjects disjoint) & DeepPixBiS, TensorRT INT8 entropy calibration, 24 engines & print / replay APCER, BPCER with counts & no setting leaves seed range at fixed $\tau$; threshold rule drives apparent effects\\
+\bottomrule\end{tabular}\end{table*}
+
+% =====================================================================================================
+\section{Data Engineering}
+\subsection{Dataset origin, access and characteristics}
+We use OULU-NPU~\cite{boulkenafet2017oulu}, a mobile face PAD database of 55 subjects recorded with the
+front cameras of six smartphones in three sessions with different illumination and background, with print and
+video-replay attacks produced by two printers and two displays. OULU-NPU is distributed for research use under an
+end-user licence agreement; our copy was provided by the course instructor on request for this course project.
+The data are kept in private storage and are not redistributed, and no face images appear in this report.
+Our archive audit found \QPADNumVideoMembers{} video files in the three split archives, of which
+\QPADNumVideos{} belong to Protocol~II, with resolution \QPADResolutions{} (width\,$\times$\,height, number of
+videos), \QPADFrameCount{} frames, a median of \QPADFps{} frames/s and duration \QPADDuration{}.
+In Protocol~II every subject contributes 54 videos: 6 phones $\times$ 3 sessions for each of bona fide, print
+and replay. Each video has a same-name text file with per-frame eye coordinates.
+
+\subsection{Protocol~II splits and labels}
+Filenames encode \texttt{phone\_session\_subject\_PAI}. PAI code 1 is bona fide, 2--3 print and 4--5 replay.
+Protocol~II trains and selects thresholds on Printer~1/Display~1 attacks (codes 2, 4) and tests on unseen
+Printer~2/Display~2 attacks (codes 3, 5); subjects 1--20, 21--35 and 36--55 form disjoint train, development
+and test splits (Table~\ref{tab:counts}). The development split is used only for model selection, threshold
+choice and calibration-free diagnostics; INT8 calibration sets are drawn from the training split only. The test
+split is scored only after a threshold is frozen; a lock file records the FP32 threshold's hash.
+
+\begin{table}[!tb]\centering\caption{Protocol II videos per split and class (from the audit manifest).}
+\label{tab:counts}\qpadtable{class_counts}\end{table}
+
+\subsection{Schema, quality checks and cleaning}
+One manifest row per video records split, subject, phone, session, PAI code, class, frame count, resolution,
+FPS, duration, annotation statistics, decode status and file size. Overall audit status:
+\textbf{\QPADAuditStatus}. The audit verifies the expected split and class counts, agreement with the official
+Protocol~II lists, subject-disjoint splits, unique identifiers, complete decoding with FFmpeg, well-formed
+annotations and at least 20 valid annotated frames per video. Annotation rows whose coordinates are all zero are
+treated as invalid frames, not imputed. Videos failing at least one per-video check: \QPADNumFailed{}. All 2,970
+videos are kept under a rule fixed before any training or test scoring: one training video's single damaged MJPEG
+frame is excluded, and two test attack videos with only 2 and 19 valid annotated frames are scored on those
+frames. Dropping hard-to-annotate attacks could make APCER look better than it is.
+
+\subsection{Preprocessing}
+For each video we select 20 evenly spaced frames among frames with valid eye annotations. Using the supplied eye
+coordinates, a similarity transform places the eyes at fixed positions of a $224\times224$ crop; frames are
+converted to RGB and normalized with ImageNet statistics, identically for every backend. For INT8 calibration,
+five evenly spaced frames of each training video are saved. No feature reduction such as PCA is used.
+
+\subsection{Shortcomings and limitations}
+Protocol~II covers two printers and two displays; test attacks use equipment unseen in training, so a ``print''
+or ``replay'' effect is also an effect on that specific instrument. There are 20 test subjects, so test videos are
+clustered by subject. Frames of one video are correlated, so a calibration set of $n$ videos $\times$ 5 frames is
+closer to $n$ independent samples than to $5n$.
+
+% =====================================================================================================
+\section{Exploratory Data Analysis}
+Fig.~\ref{fig:balance} shows class balance: attacks outnumber bona fide videos two to one, so a single accuracy
+would hide attack-specific errors; we always report per-class rates. Fig.~\ref{fig:length} and
+Fig.~\ref{fig:frames} are univariate views of video length and crop sharpness, and Fig.~\ref{fig:scatter} a
+bivariate view of brightness versus sharpness. Pixel statistics use train and development videos only.
+\qpadfig{class_balance_by_split}{Class balance per split. Every split has equal bona fide, print and replay
+counts, so attacks outnumber bona fide videos two to one and APCER and BPCER must be reported separately.}{fig:balance}
+\qpadfig{frame_count_distribution}{Univariate: decoded frames per video by class (all Protocol~II videos).
+Video length varies from 41 to 151 frames, so we score a fixed number of frames per video.}{fig:length}
+\qpadfig{sharpness_by_class}{Univariate: per-video sharpness (variance of Laplacian) of aligned crops by class
+(train + development). Print crops are the least sharp, consistent with detail lost in printing.}{fig:frames}
+\qpadfig{brightness_vs_sharpness}{Bivariate: brightness versus sharpness, one point per video (train +
+development). The classes overlap heavily, so these global statistics cannot separate attacks.}{fig:scatter}
+Within every split the three classes are exactly balanced, and every phone and session contributes the same
+number of videos per class. On the 1,890 train and development videos, attacks are brighter than bona fide
+presentations (median grey level 109.7 bona fide, 130.8 print, 144.7 replay), and print attacks are less sharp
+(median variance of Laplacian 2186, versus 3568 bona fide and 2955 replay). The classes nevertheless overlap
+heavily (Fig.~\ref{fig:scatter}), so the detector has to learn local cues, which motivates a pixel-wise model.
+
+% =====================================================================================================
+\section{System and Experiment Architecture}\label{sec:arch}
+Fig.~\ref{fig:arch} shows the pipeline. The top row is what runs for every test video; the bottom row is the
+part this study varies. The INT8 engine replaces the FP32 network in the feature-extraction and map blocks, and
+the calibration set (orange) is the only input that differs between engines. PAD stores no templates, so there
+is no template storage or 1:N retrieval; the decision is a threshold on one score per video.
+
+\begin{figure*}[!t]\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize, node distance=4mm and 5mm,
+  blk/.style={draw, rounded corners=2pt, align=left, inner sep=3pt, text width=#1, fill=white},
+  blk/.default=2.6cm, var/.style={blk=#1, draw=orange!80!black, fill=orange!12, very thick},
+  arr/.style={-{Stealth[length=2mm]}, thick}, hdr/.style={font=\footnotesize\bfseries}]
+\node[blk=2.4cm] (in) {\textbf{Input}\\OULU-NPU P-II video, 6 phone front cameras, 1920$\times$1080, 41--151 frames};
+\node[blk=3.0cm, right=of in] (pre) {\textbf{Preprocessing} (in order)\\1. 20 evenly spaced frames with valid eye annotations\\2. eye-based similarity alignment, $224\times224$ crop\\3. BGR$\to$RGB, ImageNet mean/std};
+\node[blk=2.9cm, right=of pre] (feat) {\textbf{Feature extraction}\\DenseNet-161 conv0, dense block 1, transition 1, dense block 2, transition 2 $\to$ $384\times14\times14$};
+\node[blk=2.5cm, right=of feat] (map) {\textbf{Pixel map and score}\\$1\times1$ conv + sigmoid $\to$ $14\times14$ map $M$; frame score $=\bar M$; video score $s$ = mean of 20 frames};
+\node[blk=2.6cm, right=of map] (cls) {\textbf{Classifier}\\$s\ge\tau\Rightarrow$ bona fide, else attack\\$\tau$ from rule A, B or C};
+\node[blk=2.2cm, right=of cls] (out) {\textbf{Output}\\decision per video; test print/replay APCER, BPCER with counts};
+\foreach \a/\b in {in/pre, pre/feat, feat/map, map/cls, cls/out} \draw[arr] (\a) -- (\b);
+\node[draw, dashed, rounded corners, inner sep=4pt, fit=(feat)(map), label={[hdr]above:FP32 PyTorch / TensorRT FP32, or INT8 engine}] (backend) {};
+% calibration row
+\node[blk=2.4cm, below=13mm of in] (train) {\textbf{Training split}\\subjects 1--20, 360 videos; 5 frames per video saved};
+\node[var=3.0cm, right=of train] (cal) {\textbf{Calibration set} $C_{m,s}$ \emph{(varied)}\\attack share 67/40/20/10/0\% at 600 images; 600/200/60/20 images at ${\approx}67\%$; seeds 1--3, nested};
+\node[blk=2.9cm, right=of cal] (trt) {\textbf{TensorRT 10.16 INT8 build}\\entropy calibrator (KL), batch 20; per-tensor scales $\Delta_\ell=T_\ell/127$};
+\node[blk=2.5cm, right=of trt] (eng) {\textbf{INT8 engine}\\63 of 68 compute layers in INT8; same ONNX graph as FP32};
+\node[blk=2.6cm, right=of eng] (dev) {\textbf{Development split}\\subjects 21--35; engine's own dev scores $\to$ $\tau_B$, $\tau_{C10}$, $\tau_{C15}$; FP32 $\to$ $\tau_A$};
+\foreach \a/\b in {train/cal, cal/trt, trt/eng} \draw[arr] (\a) -- (\b);
+\draw[arr] (eng.north) -- node[right, font=\scriptsize]{replaces FP32 network} (eng.north |- backend.south);
+\draw[arr] (dev.north) -- (cls.south);
+\end{tikzpicture}}
+\caption{Experiment architecture. Top: per-video inference and decision. Bottom: how each INT8 engine is built;
+the calibration set (orange) is the only component that changes between the \QPADNumEngines{} engines, and the
+threshold rule decides where the decision is made on each engine's scores.}\label{fig:arch}
+\end{figure*}
+
+% =====================================================================================================
+\section{Methodology}\label{sec:method}
+\subsection{Model, loss and training}
+DeepPixBiS~\cite{george2019deep} uses the first eight children of an ImageNet-pretrained
+DenseNet-161~\cite{huang2017densely} (conv0, norm0, ReLU, max-pool, dense block 1 with 6 layers, transition 1,
+dense block 2 with 12 layers, transition 2), giving a $384\times14\times14$ feature map for a $224\times224$ input.
+A $1\times1$ convolution ($384\to1$) with sigmoid gives the realness map $M\in[0,1]^{14\times14}$, and a fully
+connected layer ($196\to1$) with sigmoid on the flattened map gives a binary output $b$. With label $y=1$ for bona
+fide and $y=0$ for attack, the loss is
+\begin{align}
+\mathcal{L}&=\beta\,\frac{1}{196}\sum_{i,j}\ell(M_{ij},y)+(1-\beta)\,\ell(b,y),\\
+\ell(p,y)&=-y\log p-(1-y)\log(1-p),
+\end{align}
+with $\beta=0.5$. We train once on the training split with Adam (learning rate $10^{-4}$, weight decay
+$10^{-5}$, constant), batch 32, horizontal flips as augmentation, at most 30 epochs, and early stopping with
+patience 5 on the development loss; training stopped after \QPADEpochsRun{} epochs and epoch \QPADBestEpoch{}
+(development loss \QPADBestDevLoss) was frozen. Nothing else was tuned. The frame score is
+$\bar M=\frac{1}{196}\sum_{i,j}M_{ij}$ and the video score $s$ is the mean over its 20 frames.
+
+\subsection{INT8 quantization and entropy calibration}
+The frozen model is exported to ONNX (opset 17) and built with TensorRT~10.16.1.11. A tensor $x_\ell$ of layer
+$\ell$ is quantized symmetrically as
+\begin{equation}
+q_\ell(x)=\mathrm{clip}\!\left(\mathrm{round}(x/\Delta_\ell),-127,127\right),\qquad \Delta_\ell=T_\ell/127 .
+\end{equation}
+The clipping threshold $T_\ell$ comes from the calibration set $C$ with TensorRT's entropy
+calibrator~\cite{migacz2017int8}: the absolute activations of $x_\ell$ over all images of $C$ are collected in a
+2048-bin histogram $H_\ell$; for every candidate threshold $T$ (bin edge $i\ge128$), $P_T$ is $H_\ell$ cut at
+$T$ with the clipped mass added to the last bin, $Q_T$ is $P_T$ merged into 128 levels and expanded back, and
+\begin{equation}
+T_\ell=\arg\min_{T}\sum_k P_T(k)\log\frac{P_T(k)}{Q_T(k)}=\arg\min_T D_{\mathrm{KL}}(P_T\|Q_T) .
+\end{equation}
+Weights are quantized per output channel from their own values. $C$ therefore changes only the activation
+scales $\{\Delta_\ell\}$; the weights and the graph are the same in every engine.
+
+\subsection{Calibration sets and the one-factor ablation}
+A setting $m=(n_{bf},n_{pr},n_{re})$ gives the number of training videos per class; with 5 frames per video the
+set has $5(n_{bf}+n_{pr}+n_{re})$ images. For seed $s$, the training video list of each class $c$ is permuted
+once by $\pi_{s,c}$, and $C_{m,s}$ takes the first $n_c$ videos of each permuted list. Sets are therefore nested
+within a seed ($n'_c\le n_c$ for all $c$ implies $C_{m',s}\subseteq C_{m,s}$), so two settings of the same seed
+differ only by the videos added or removed. Starting from \emph{natural} (40/40/40, 600 images, 67\% attack),
+one factor changes at a time: attack share 40\% (72/24/24), 20\% (96/12/12), 10\% (108/6/6) and 0\% (120/0/0) at
+600 images; and 200 images (13/14/13), 60 (4/4/4) and 20 (2/1/1, one calibration batch). Each of the
+\QPADNumSettings{} settings is built with seeds 1, 2 and 3: \QPADNumEngines{} engines.
+
+\subsection{Metrics and threshold rules}
+A video is classified bona fide when $s\ge\tau$. For PAI species $p\in\{\text{print},\text{replay}\}$ with
+$N_p$ test attack videos and $N_{bf}$ bona fide videos,
+\begin{align}
+\mathrm{APCER}_p(\tau)&=\frac{1}{N_p}\sum_{v\in p}\mathbb{1}[s_v\ge\tau],\\
+\mathrm{BPCER}(\tau)&=\frac{1}{N_{bf}}\sum_{v\in bf}\mathbb{1}[s_v<\tau].
+\end{align}
+On the test set $N_p=N_{bf}=\QPADNTest$; every rate is reported with its error count. Thresholds are set on the
+development split only, by three rules:
+\textbf{A} (fixed): $\tau_A$ is the FP32 development-EER threshold ($\tau_A=\QPADFPThr$), reused for every engine,
+so only the scores can change a decision.
+\textbf{B} (engine EER): $\tau_B=\arg\min_\tau|\mathrm{APCER}^{dev}(\tau)-\mathrm{BPCER}^{dev}(\tau)|$ on the
+engine's own development scores (ties: lower ACER, then higher $\tau$), as a deployment would recalibrate.
+\textbf{C} (BPCER target): $\tau_C(q)=\max\{\tau:\sum_{v\in bf}\mathbb{1}[s^{dev}_v<\tau]\le\lfloor qN^{dev}_{bf}\rfloor\}$
+for $q\in\{0.10,0.15\}$ ($N^{dev}_{bf}=270$), which depends on many bona fide scores instead of one borderline
+video. A setting is flagged as different from natural for a metric when its range over the three seeds does
+not overlap the natural range; with three seeds this is a screening rule, not a significance test.
+
+\subsection{Changes since the proposal and Checkpoint~1}
+\scope{(1) The planned 35-engine design (7 class mixtures $\times$ 5 seeds) was replaced by the one-factor
+ablation after a six-engine pilot (natural, no-print, no-replay; 2 seeds) showed mixture effects of at most 3
+videos with signs that changed between seeds, smaller than the difference between two seeds of the same mixture;
+the instructor agreed. (2) Rule B was the primary rule; the pilot showed that its threshold jumps between engines,
+so rule A (fixed) is now primary and rule C was added. (3) A size factor (down to 20 images) was added.
+(4) The pre-registered bootstrap test was replaced by the seed-range rule above, because three seeds per setting
+do not support a subject-level bootstrap of engine-to-engine differences.}
+
+% =====================================================================================================
+\section{Baseline (FP32) Results}
+\begin{table}[!tb]\centering\caption{FP32 DeepPixBiS at the frozen development threshold.}\label{tab:fp32}
+\resizebox{\columnwidth}{!}{\qpadtable{fp32_results}}\end{table}
+\begin{table*}[!t]\centering\caption{FP32 test errors by phone (left) and by session (right) (errors/total).}
+\label{tab:errors}\qpadtable{errors_by_phone}\hspace{2.5em}\qpadtable{errors_by_session}\end{table*}
+On the development scores the FP32 rule gives $\tau=\QPADThreshold$ with development APCER
+\QPADDevAPCERatThr{} and BPCER \QPADDevBPCERatThr{}. On test (Table~\ref{tab:fp32}), print
+APCER is \QPADTestPrintAPCER, replay APCER \QPADTestReplayAPCER, BPCER \QPADTestBPCER, ACER \QPADTestACER{}
+(worst-PAI: \QPADTestACERmax), EER \QPADTestEER{} and AUROC \QPADTestAUROC. George and Marcel report ACER 5.97\% on
+Protocol~II~\cite{george2019deep}; our reproduction reaches a similar worst-PAI ACER with a lower worst-PAI APCER
+but a higher BPCER. Unlike the original, our errors are dominated by replay: 25 of the 27 accepted attacks, mostly
+on phone~2 (13/60) and phone~4 (8/60) and in session~1 (Table~\ref{tab:errors}). Differences in recipe (eye-based
+alignment instead of MTCNN, no class undersampling, no colour jitter, early stopping) may explain this; we treat
+the published result as a sanity reference.
+
+% =====================================================================================================
+\section{INT8 Results and Comparison with the Baseline}
+\begin{table*}[!t]\centering\caption{Test errors (counts out of \QPADNTest{} videos per class) of the FP32
+baseline and of the INT8 engines, as min--max over seeds 1--3. Bold with $^*$: range does not overlap the
+natural range.}\label{tab:int8}\small\qpadtable{int8_results}\end{table*}
+\qpadfig{det_fp32_int8}{DET curves on the test set (probit axes) for FP32 and the INT8 engines of three
+settings (three seeds each). The curves overlap; only the operating point moves: circles are natural engines at
+the FP32 threshold, crosses 0\%-attack engines at their own EER threshold.}{fig:det}
+\qpadfig{ablation_replay}{Test replay APCER of every ablation engine (dots: seeds, bar: range). At the fixed
+threshold (rule A) every setting stays inside the natural range; under rule B only the 0\%-attack setting leaves
+it.}{fig:abl}
+
+\textbf{Quantization alone.} Before the ablation we checked that INT8 is really used: \QPADPrecInt{} of
+\QPADPrecAll{} compute layers run in INT8 (the remaining ones are the binary head and sigmoids). Three
+rebuilds of the same engine from the same calibration set differ in up to \QPADRebuildFlips{} test decisions and
+\QPADRebuildReplayPP{} percentage points of replay APCER (largest score change \QPADRebuildMaxMove), because the
+builder's kernel choice is not deterministic; any calibration effect has to exceed this.
+
+\textbf{Rule A (main result).} Table~\ref{tab:int8} and Fig.~\ref{fig:abl} show that at $\tau_A$ no setting
+separates from natural on any metric. Over all \QPADNumEngines{} engines print APCER is \QPADAPrint, replay
+APCER \QPADAReplay{} and BPCER \QPADABPCER, against \QPADFPPrint, \QPADFPReplay{} and \QPADFPBPCER{} for FP32.
+Calibrating with no attack images, or with only 20 images, does not raise APCER beyond seed noise. The DET
+curves (Fig.~\ref{fig:det}) confirm this independent of any threshold: FP32 and INT8 curves of all three
+settings overlap. Without a threshold, the mean change of the test scores against natural of the same seed is
+at most \QPADShiftMaxMean{} for any setting and class; for 0\% attack, replay scores move by \QPADShiftZeroReplay,
+i.e.\ slightly \emph{towards} the attack side.
+
+\textbf{Rule B.} When every engine sets its own EER threshold, 0\%-attack calibration looks harmful: replay
+APCER \QPADBzeroReplay{} and print APCER \QPADBzeroPrint{} against \QPADBnatReplay{} for natural, while BPCER
+drops to \QPADBzeroBPCER. The cause is the threshold, which falls to \QPADBzeroThr{} (natural: \QPADBnatThr); at
+the fixed threshold the same engines are no worse than natural. Across all engines, $\tau_B$ spans
+\QPADSpreadB.
+
+\textbf{Rule C.} The BPCER-target thresholds are stable (spread \QPADSpreadCten{} for 10\% and
+\QPADSpreadCfifteen{} for 15\%) but sit at \QPADCtenThr, because development bona fide scores are close to 1.
+Test BPCER is then \QPADCtenBPCER{} (10\%) and \QPADCfifteenBPCER{} (15\%) for every engine, and FP32 itself
+rejects \QPADCtenFPBPCER{} and \QPADCfifteenFPBPCER{} bona fide test videos. Two 15\%-rule BPCER ranges are
+flagged (20\% attack and 60 images), each by about one percentage point (1--3 videos); with 8 settings, 3 rules
+and 3 metrics screened, we treat these as chance.
+
+% =====================================================================================================
+\section{Error Analysis}
+\textbf{Replay on phone 2 is a model error, not a quantization error.} \QPADAlwaysReplay{} test replay videos
+are accepted by all \QPADNumEngines{} engines at $\tau_A$ and by FP32; \QPADAlwaysPhoneTwo{} of them come from
+phone~2 and \QPADAlwaysSessionOne{} from session~1. \emph{Hypothesis:} the unseen Display~2 shows little moir\'e
+or screen texture through phone~2's camera under session~1 lighting, so the cue the model learned from Display~1
+is absent; inspecting these crops is the next step.
+
+\textbf{Borderline replays flip between engines.} A further \QPADSomeReplay{} replay videos are accepted by
+some engines but not others; their FP32 scores lie between \QPADSomeFPMin{} and \QPADSomeFPMax, close to
+$\tau_A=\QPADFPThr$. \emph{Hypothesis:} small INT8 score changes (seed, rebuild or calibration set) move these
+videos across the threshold in either direction, which is why seed ranges are wide for every setting. Smaller
+calibration sets move single videos more (largest change \QPADShiftMaxVideoSmall{} for 20 images versus
+\QPADShiftMaxVideoForty{} for 40\% attack) without moving the average.
+
+\textbf{The EER threshold is set by one development video.} The development split is almost perfectly
+separated, so the EER point lies in a gap with very few videos: in \QPADBSecondLow{} engines $\tau_B$ equals
+exactly the second-lowest bona fide development score. Without attack images in calibration, that one bona fide
+video scores lower (0.51--0.55 instead of 0.67--0.75), and the threshold follows it, accepting \QPADBzeroExtra{}
+additional test attacks per seed, mostly replays on phones~2 and~4. \emph{Hypothesis:} attack-free calibration
+shifts a few borderline bona fide scores down rather than attack scores up; this is a property of rule B on
+a nearly separable development set, not of the attack detector.
+
+\textbf{BPCER targets fail on a dev/test shift.} The 10th percentile of FP32 bona fide scores is
+\QPADDevBonaTen{} on development but \QPADTestBonaTen{} on test. \emph{Hypothesis:} the 20 test subjects produce
+lower bona fide scores than the 15 development subjects, so a threshold that rejects 10\% of development faces
+rejects about a quarter of test faces.
+
+% =====================================================================================================
+\section{Reproducibility}
+Seeds: 42 for training, data-loader shuffling and augmentation; 1, 2, 3 for calibration sampling (the
+calibration manifest records every video and frame used); frame selection and threshold rules are
+deterministic. All \QPADNumEngines{} ablation engines were built with TensorRT 10.16.1.11 on one NVIDIA L4 GPU
+(the pilot used an A100); engines are hardware-specific, so engines are compared only within one GPU type. The
+repository at tag \texttt{checkpoint2} contains the notebooks (00--08b), the per-video development and test
+scores of FP32 and of every INT8 engine, the executed notebooks, and \texttt{scripts/build\_checkpoint2\_assets.py},
+which regenerates every number, table and figure of Sections~VII and~VIII from those files. Model weights,
+engines and face images are not distributed.
+
+\section{Limitations and Next Steps}
+Three seeds give a screening rule, not a significance test, and the conclusions are limited to one model, one
+calibration method (entropy) and OULU-NPU Protocol~II. For the final report we plan to (i) repeat the 0\%-attack
+and 20-image settings with the MinMax calibrator, (ii) inspect the always-accepted phone-2 replays, and
+(iii) report a subject-level bootstrap interval for the rule-A difference between 0\%-attack and natural.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}
