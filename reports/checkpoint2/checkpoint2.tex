@@ -78,7 +78,7 @@ attack-specific APCER increase of 5 percentage points; a null result is an accep
 
 % =====================================================================================================
 \section{Related Work}\label{sec:related}
-Table~\ref{tab:related} compares six peer-reviewed papers with our study.
+Table~\ref{tab:related} compares seven peer-reviewed papers with our study.
 
 \textbf{Face PAD on OULU-NPU.} Boulkenafet et al.~\cite{boulkenafet2017oulu} introduced OULU-NPU and its four
 protocols; Protocol~II, which we use, tests on a printer and a display unseen in training. George and
@@ -211,7 +211,7 @@ is no template storage or 1:N retrieval; the decision is a threshold on one scor
 \node[draw, dashed, rounded corners, inner sep=4pt, fit=(feat)(map), label={[hdr]above:FP32 PyTorch / TensorRT FP32, or INT8 engine}] (backend) {};
 % calibration row
 \node[blk=2.4cm, below=13mm of in] (train) {\textbf{Training split}\\subjects 1--20, 360 videos; 5 frames per video saved};
-\node[var=3.0cm, right=of train] (cal) {\textbf{Calibration set} $C_{m,s}$ \emph{(varied)}\\attack share 67/40/20/10/0\% at 600 images; 600/200/60/20 images at ${\approx}67\%$; seeds 1--3, nested};
+\node[var=3.0cm, right=of train] (cal) {\textbf{Calibration set} $C_{m,s}$ \emph{(varied)}\\attack share 67/40/20/10/0\% at 600 images; 600/200/60/20 images at ${\approx}67\%$ (50\% at 20); seeds 1--3, nested};
 \node[blk=2.9cm, right=of cal] (trt) {\textbf{TensorRT 10.16 INT8 build}\\entropy calibrator (KL), batch 20; per-tensor scales $\Delta_\ell=T_\ell/127$};
 \node[blk=2.5cm, right=of trt] (eng) {\textbf{INT8 engine}\\63 of 68 compute layers in INT8; same ONNX graph as FP32};
 \node[blk=2.6cm, right=of eng] (dev) {\textbf{Development split}\\subjects 21--35; engine's own dev scores $\to$ $\tau_B$, $\tau_{C10}$, $\tau_{C15}$; FP32 $\to$ $\tau_A$};
@@ -343,7 +343,9 @@ i.e.\ slightly \emph{towards} the attack side.
 APCER \QPADBzeroReplay{} and print APCER \QPADBzeroPrint{} against \QPADBnatReplay{} for natural, while BPCER
 drops to \QPADBzeroBPCER. The cause is the threshold, which falls to \QPADBzeroThr{} (natural: \QPADBnatThr); at
 the fixed threshold the same engines are no worse than natural. Across all engines, $\tau_B$ spans
-\QPADSpreadB.
+\QPADSpreadB. The only other range that leaves natural under rule B is print APCER of the 200-image setting (2--3
+against 4--5 videos), one to three videos in the favourable direction and within the rebuild noise of
+\QPADRebuildFlips{} flips, so we do not read it as an effect.
 
 \textbf{Rule C.} The BPCER-target thresholds are stable (spread \QPADSpreadCten{} for 10\% and
 \QPADSpreadCfifteen{} for 15\%) but sit at \QPADCtenThr, because development bona fide scores are close to 1.

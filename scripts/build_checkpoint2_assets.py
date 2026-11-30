@@ -129,7 +129,7 @@ def fig_ablation(long: pd.DataFrame, table: pd.DataFrame, lines, fp32_replay: fl
               for s in levels]
         ax.set_xticks(range(len(levels)), xl)
         finalize(ax, "Attack share (600 images)" if line == "attack_share" else "Calibration images",
-                 "Attack images in calibration set" if line == "attack_share" else "Images (about 67% attack)",
+                 "Attack images in calibration set" if line == "attack_share" else "Images (67% attack; 50% at 20)",
                  "Replay APCER (%)", legend=False)
     handles, labels = axes[0].get_legend_handles_labels()
     fig.tight_layout()
