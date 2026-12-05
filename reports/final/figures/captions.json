@@ -1,0 +1,4 @@
+{
+  "ablation_replay": "Test replay APCER of every ablation engine (dots: seeds 1-3, bar: range). Under the fixed threshold no setting leaves the natural range; under rule B, 0% attack does.",
+  "det_fp32_int8": "DET curves on the test set (probit axes): FP32 and INT8 engines of three calibration settings, three seeds each. The curves overlap; what moves is the operating point."
+}
