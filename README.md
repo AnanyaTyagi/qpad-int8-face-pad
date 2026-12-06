@@ -71,7 +71,9 @@ anything not yet measured appears as `[INSERT MEASURED RESULT FROM …]`.
 The dataset is **not** in this repository. OULU-NPU is distributed for research use under an end-user licence
 agreement (Boulkenafet et al., FG 2017); our copy was provided by the course instructor. To reproduce:
 
-1. Obtain OULU-NPU under its licence.
+1. Obtain OULU-NPU under its licence from the official site, <https://sites.google.com/site/oulunpudatabase/>.
+   Our copy was provided by the course instructor on request; the instructor's access link is given only in the
+   README of the course submission, not in this public repository.
 2. Place these four files, with exactly these names, in Google Drive at `MyDrive/QPAD_Project/OULU_NPU/raw/`
    (the names are set in `configs/dataset.yaml`; edit them there if yours differ):
    `Train_files-002.tar`, `Dev_files-001.tar`, `Test_files-003.tar`, `OULU-NPU-20261010T032906Z-1-004.zip`
